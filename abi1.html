@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Farmer to Market Connector</title>
+<style>
+    body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+    .container { max-width: 900px; margin: auto; background: white; padding: 20px; border-radius: 10px; }
+    h2 { text-align: center; }
+    select, input { width: 100%; padding: 10px; margin: 10px 0; }
+    .market-card { padding: 15px; margin: 10px 0; background: #e9f5ff; border-radius: 8px; cursor: pointer; border: 1px solid #b5d9ff; }
+    .best { background: #d4ffcf !important; border: 1px solid #8be38b !important; }
+    .detail-box { padding: 15px; background: #fff7d6; border-radius: 8px; margin-top: 15px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    table, th, td { border: 1px solid #ccc; }
+    th, td { padding: 10px; text-align: center; }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🌾 Farmer to Market Connector</h2>
+
+    <label>Select Your Location</label>
+    <select id="originSelect">
+        <option value="Chennai">Chennai</option>
+        <option value="Pondicherry">Pondicherry</option>
+        <option value="Karaikal">Karaikal</option>
+        <option value="Madurai">Madurai</option>
+        <option value="Coimbatore">Coimbatore</option>
+        <option value="Trichy">Trichy</option>
+        <option value="Salem">Salem</option>
+    </select>
+
+    <label>Select Produce</label>
+    <select id="produceSelect">
+        <option value="Tomato">Tomato</option>
+        <option value="Onion">Onion</option>
+        <option value="Potato">Potato</option>
+        <option value="Carrot">Carrot</option>
+        <option value="Brinjal">Brinjal</option>
+    </select>
+
+    <label>Quantity (KG)</label>
+    <input type="number" id="qtyInput" placeholder="Enter quantity">
+
+    <button onclick="computeRecommendations()" style="padding:10px;width:100%;background:black;color:white;border-radius:6px;">
+        Find Best Market
+    </button>
+
+    <h3>🔥 Best Market Decision</h3>
+    <div id="bestMarket"></div>
+
+    <h3>📌 All Market Comparison</h3>
+    <table id="comparisonTable">
+        <thead>
+            <tr>
+                <th>Market</th>
+                <th>Distance</th>
+                <th>Price/kg</th>
+                <th>Transport</th>
+                <th>Spoilage</th>
+                <th>Revenue</th>
+                <th>Net Profit</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <h3>📘 Detailed Breakdown</h3>
+    <div id="detailPane">Click a market to see details.</div>
+</div>
+
+<script>
+// Coordinates of cities
+const ORIGINS = {
+    Chennai: { lat: 13.0827, lon: 80.2707 },
+    Pondicherry: { lat: 11.9416, lon: 79.8083 },
+    Karaikal: { lat: 10.9167, lon: 79.8333 },
+    Madurai: { lat: 9.9252, lon: 78.1198 },
+    Coimbatore: { lat: 11.0168, lon: 76.9558 },
+    Trichy: { lat: 10.7905, lon: 78.7047 },
+    Salem: { lat: 11.6643, lon: 78.1460 }
+};
+
+// Market list (Static)
+const MARKETS = [
+    { name: "Koyambedu", lat: 13.07, lon: 80.21, samplePrices: { Tomato: 34, Onion: 28, Potato: 30, Carrot: 45, Brinjal: 32 } },
+    { name: "Pondicherry Market", lat: 11.93, lon: 79.81, samplePrices: { Tomato: 29, Onion: 25, Potato: 26, Carrot: 40, Brinjal: 30 } },
+    { name: "Karaikal Market", lat: 10.96, lon: 79.85, samplePrices: { Tomato: 28, Onion: 26, Potato: 27, Carrot: 42, Brinjal: 31 } },
+    { name: "Salem Market", lat: 11.66, lon: 78.14, samplePrices: { Tomato: 27, Onion: 30, Potato: 28, Carrot: 44, Brinjal: 33 } },
+    { name: "Madurai Market", lat: 9.91, lon: 78.11, samplePrices: { Tomato: 26, Onion: 24, Potato: 25, Carrot: 38, Brinjal: 29 } }
+];
+
+// Distance calculation
+function haversine(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI/180;
+    const dLon = (lon2 - lon1) * Math.PI/180;
+    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLon/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+// Cost formulas
+function transportCost(distance) { return distance * 8; }
+function spoilageCost(produce, qty, distance) {
+    let rate = produce === "Tomato" ? 0.06 : 0.04;
+    return qty * rate * distance;
+}
+
+// Generate table
+function computeRecommendations() {
+    const origin = document.getElementById("originSelect").value;
+    const produce = document.getElementById("produceSelect").value;
+    const qty = Number(document.getElementById("qtyInput").value);
+
+    const originCoords = ORIGINS[origin];
+
+    let results = [];
+
+    MARKETS.forEach(m => {
+        const dist = haversine(originCoords.lat, originCoords.lon, m.lat, m.lon).toFixed(1);
+        const price = m.samplePrices[produce];
+        const transport = transportCost(dist);
+        const spoil = spoilageCost(produce, qty, dist);
+        const revenue = price * qty;
+        const net = revenue - transport - spoil;
+
+        results.push({ market: m.name, dist, price, transport, spoil, revenue, net });
+    });
+
+    results.sort((a,b) => b.net - a.net);
+
+    document.getElementById("bestMarket").innerHTML =
+        `<div class='market-card best'><b>${results[0].market}</b><br>Net Profit: ₹${results[0].net.toFixed(2)}</div>`;
+
+    const tbody = document.querySelector("#comparisonTable tbody");
+    tbody.innerHTML = "";
+
+    results.forEach(r => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+            <td>${r.market}</td>
+            <td>${r.dist} km</td>
+            <td>₹${r.price}</td>
+            <td>₹${r.transport.toFixed(2)}</td>
+            <td>₹${r.spoil.toFixed(2)}</td>
+            <td>₹${r.revenue}</td>
+            <td><b>₹${r.net.toFixed(2)}</b></td>
+        `;
+        row.onclick = () => showDetail(r);
+        tbody.appendChild(row);
+    });
+}
+
+function showDetail(r) {
+    document.getElementById("detailPane").innerHTML = `
+        <div class='detail-box'>
+            <h4>${r.market}</h4>
+            <p><b>Distance:</b> ${r.dist} km</p>
+            <p><b>Price/kg:</b> ₹${r.price}</p>
+            <p><b>Transport Cost:</b> ₹${r.transport.toFixed(2)}</p>
+            <p><b>Spoilage Cost:</b> ₹${r.spoil.toFixed(2)}</p>
+            <p><b>Total Revenue:</b> ₹${r.revenue}</p>
+            <p><b>Net Profit:</b> ₹${r.net.toFixed(2)}</p>
+        </div>
+    `;
+}
+</script>
+
+</body>
+</html>
